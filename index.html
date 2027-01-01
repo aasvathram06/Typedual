@@ -8,13 +8,7 @@
       href="https://fonts.googleapis.com/css2?family=Poppins:wght@600;700&display=swap"
       rel="stylesheet"
     />
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
-    <script>
-      window.Peer ||
-        document.write(
-          '<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"><\/script>',
-        );
-    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
     <style>
       :root {
         --bg: #15181d;
@@ -477,18 +471,129 @@
     <script>
       // Paste your Monetag Direct Link here. Empty = no ad.
       const AD_LINK = "";
-      // Relay (TURN) server: needed when phone and PC are on different networks.
-      // Paste the list your TURN provider gives you between the brackets.
-      const TURN = [
-        // {urls:"turn:HOST:443", username:"...", credential:"..."},
-      ];
-      const PEER_OPTS = TURN.length
-        ? {
-            config: {
-              iceServers: [{ urls: "stun:stun.l.google.com:19302" }, ...TURN],
-            },
+      // Friend mode: both devices talk through a public internet server (MQTT), so any network works.
+      const BROKER = "wss://broker.emqx.io:8084/mqtt";
+      const rid = () => Math.random().toString(36).slice(2, 10);
+      class Emitter {
+        constructor() {
+          this.h = {};
+        }
+        on(n, f) {
+          this.h[n] = f;
+        }
+        emit(n, v) {
+          this.h[n] && this.h[n](v);
+        }
+      }
+      class Link extends Emitter {
+        // one player-to-player connection
+        constructor(peer, to) {
+          super();
+          this.peer = peer;
+          this.to = to;
+          this.n = 0;
+          this.got = 0;
+        }
+        start() {
+          this.live = true;
+          this.seen = Date.now();
+          this.beat = setInterval(() => {
+            if (Date.now() - this.seen > 15000) {
+              this.stop();
+              this.emit("close");
+            } else this.peer.post(this.to, { k: "ping" }, 0);
+          }, 2000);
+        }
+        send(d) {
+          if (this.live) this.peer.post(this.to, { k: "d", d, n: ++this.n });
+        }
+        stop() {
+          this.live = false;
+          clearInterval(this.beat);
+        }
+        close() {
+          if (this.live) {
+            this.peer.post(this.to, { k: "bye" });
+            this.stop();
           }
-        : {};
+        }
+      }
+      class Peer extends Emitter {
+        constructor(id) {
+          super();
+          this.host = !!id;
+          this.links = {};
+          this.base = "typeduel-v2/";
+          this.me = this.base + (id || "guest-" + rid());
+          this.mq = mqtt.connect(BROKER, {
+            clientId: "td-" + rid(),
+            reconnectPeriod: 2000,
+          });
+          this.mq.on("connect", () => {
+            if (this.ready) return;
+            this.mq.subscribe(this.me, { qos: 1 }, (e) => {
+              if (!e && !this.ready) {
+                this.ready = true;
+                this.emit("open");
+              }
+            });
+          });
+          this.mq.on("message", (t, m) => {
+            try {
+              this.receive(JSON.parse(m));
+            } catch (e) {
+              console.error(e);
+            }
+          });
+          this.mq.on("error", (e) => console.warn(e));
+        }
+        post(to, msg, qos = 1) {
+          msg.from = this.me;
+          this.mq.publish(to, JSON.stringify(msg), { qos });
+        }
+        connect(id) {
+          const to = this.base + id,
+            c = (this.links[to] = new Link(this, to));
+          this.post(to, { k: "join" });
+          this.wait = setTimeout(
+            () => this.emit("error", { type: "peer-unavailable" }),
+            8000,
+          );
+          return c;
+        }
+        receive(m) {
+          let c = this.links[m.from];
+          if (m.k === "join") {
+            if (!this.host || (c && c.live)) return;
+            c = this.links[m.from] = new Link(this, m.from);
+            this.emit("connection", c);
+            this.post(m.from, { k: "ok" });
+            c.start();
+            c.emit("open");
+            return;
+          }
+          if (!c) return;
+          c.seen = Date.now();
+          if (m.k === "ok" && !c.live) {
+            clearTimeout(this.wait);
+            c.start();
+            c.emit("open");
+          } else if (!c.live) return;
+          else if (m.k === "d" && m.n > c.got) {
+            c.got = m.n;
+            c.emit("data", m.d);
+          } else if (m.k === "bye") {
+            c.stop();
+            c.emit("close");
+          }
+        }
+        destroy() {
+          this.destroyed = true;
+          clearTimeout(this.wait);
+          Object.values(this.links).forEach((c) => c.close());
+          this.mq.end();
+        }
+      }
       const $ = (s) => document.querySelector(s);
       const pick = (a) => a[(Math.random() * a.length) | 0];
       for (const [w, c] of [
@@ -804,9 +909,7 @@
       function blocked() {
         if (!location.protocol.startsWith("http"))
           return "Rooms do not work from a saved file. Open the website link in Chrome or Safari.";
-        if (!window.RTCPeerConnection)
-          return "This browser cannot connect players. Open the link in Chrome or Safari.";
-        if (typeof Peer === "undefined")
+        if (typeof mqtt === "undefined")
           return "The connection library did not load. Turn off any ad blocker or VPN, then reload.";
         return "";
       }
@@ -820,7 +923,7 @@
           `<h1>Creating room…</h1><button class="link" id="b">Cancel</button>`,
         );
         btn("b", friends);
-        if (typeof Peer === "undefined")
+        if (typeof mqtt === "undefined")
           return fail(
             "The connection library did not load. Check your internet, then reload the page.",
           );
@@ -834,7 +937,7 @@
             15000,
           ),
         );
-        peer = new Peer("typeduel-" + code, PEER_OPTS);
+        peer = new Peer("typeduel-" + code);
         const me = peer;
         me.on("open", () => {
           if (!ready) {
@@ -878,7 +981,7 @@
           leave();
           host = false;
           if (blocked()) return fail(blocked());
-          if (typeof Peer === "undefined")
+          if (typeof mqtt === "undefined")
             return fail(
               "The connection library did not load. Check your internet, then reload the page.",
             );
@@ -893,13 +996,13 @@
               () =>
                 back(
                   reached
-                    ? "Room server reached, but no direct link to your friend. Keep the room open and try the same Wi-Fi."
+                    ? "Your friend did not answer. Ask them to keep the room open, then try again."
                     : "Cannot reach the room server. Check your internet.",
                 ),
               15000,
             ),
           );
-          peer = new Peer(PEER_OPTS);
+          peer = new Peer();
           let reached = false;
           peer.on("error", (e) =>
             back(
