@@ -605,93 +605,43 @@
           `<div class="word">${[...w].map((l) => `<div class="key ${c}">${l}</div>`).join("")}</div>`;
 
       const PARTS = [
-        "a small fox|the old baker|my best friend|a young sailor|the tall farmer|our new neighbour|a sleepy cat|the village doctor|a clever child|the bus driver|an old painter|the night guard|a shy student|the happy gardener|a brave climber|the music teacher|a busy chef|the lone fisherman|a curious puppy|the postman|a quiet poet|the young pilot|a tired nurse|the flower seller|a kind stranger|the chess player|a hungry goat|the clock maker|a cheerful singer|the forest ranger|an eager writer|the shop owner|a little girl|the carpenter|a fast runner|the librarian|a wise grandmother|the street dancer|a proud rooster|the boat builder",
+        "a small fox|the old baker|my best friend Arjun|a young sailor|the tall farmer|our neighbour Rao|a sleepy cat|the kind Doctor Meera|a clever child|the bus driver|an old painter|the night guard|a shy student|the happy gardener|my cousin Priya|the music teacher|a busy chef|the lone fisherman|a curious puppy|the postman|a quiet poet|the brave Captain Joseph|a tired nurse|the flower seller|a kind stranger|our friend David|a hungry goat|the clock maker|my sister Anita|the forest ranger|an eager writer|the shop owner|little Kavya|the carpenter|a fast runner|the librarian|my wise Grandma Lakshmi|the street dancer|the rooster of Uncle Ravi|the boat builder",
         "found a golden key|painted a wooden door|carried a heavy basket|followed a narrow path|opened a dusty book|fixed the broken chair|planted a mango tree|watched a red balloon|cooked a spicy meal|wrote a long letter|chased a yellow butterfly|cleaned the glass window|packed a leather bag|counted the silver coins|drew a detailed map|picked some ripe berries|lit a paper lantern|fed the noisy ducks|folded a blue blanket|climbed the stone steps|rang the brass bell|sold fresh vegetables|played a soft tune|built a sand castle|shared a sweet cake|repaired an old radio|flew a bright kite|read the morning news|stitched a torn coat|rowed a tiny boat|sketched the tall tower|brewed a pot of tea|collected smooth pebbles|polished the copper lamp|wrapped a birthday gift|watered the thirsty plants|solved a tricky puzzle|tasted the warm soup|hung a large mirror|spotted a distant ship",
-        "before the sun came up|near the quiet river|under a cloudy sky|beside the busy market|during the heavy rain|after a long journey|behind the green hill|on a windy afternoon|while the city slept|at the edge of town|in the middle of june|without making a sound|with a happy smile|across the wooden bridge|outside the railway station|as the lights faded|by the garden gate|inside a tiny cottage|below the bright stars|along the sandy beach|when the festival began|close to the school|through the misty valley|just after lunch|beneath an old banyan|around the next corner|before anyone noticed|with great patience|next to the temple pond|on the first day of spring|at the top of the stairs|while birds were singing|far from the main road|in front of the bakery|as the train rolled by|during a calm evening|over the frozen lake|among the coconut palms|past the old windmill|until the clock struck nine",
+        "before the sun came up|near the Kaveri river|under a cloudy sky|beside the busy market|during the heavy rain|after a long journey|behind the green hill|on a windy afternoon|while Chennai slept|at the edge of town|in the middle of June|without making a sound|with a happy smile|across the wooden bridge|outside Madurai railway station|as the lights faded|by the garden gate|inside a tiny cottage|below the bright stars|along the sandy beach|when the festival began|close to the school|through the misty valley|on Monday just after lunch|beneath an old banyan|around the next corner|before anyone noticed|with great patience|next to the temple pond|on the first day of April|at the top of the stairs|while the birds were singing|far from the main road|in front of the bakery|as the train rolled by|on a calm Friday evening|over the frozen lake|among the coconut palms|past the old windmill|until the clock struck nine",
       ].map((p) => p.split("|"));
+      const TOTAL = PARTS.reduce((n, list) => n * list.length, 1); // 64,000
       let mem;
       try {
-        mem = JSON.parse(localStorage.getItem("td-lines"));
+        localStorage.removeItem("td-lines"); // old, bulky history format
+        localStorage.removeItem("td-names"); // names are no longer used
+        mem = JSON.parse(localStorage.getItem("td-lines-v2"));
       } catch (e) {}
       mem = mem || { bags: [[], [], []], seen: [] };
-      function nextLine() {
-        // a sentence a player has seen is never given again
-        let line;
-        do
-          line = PARTS.map((list, i) => {
+      const used = new Set(mem.seen); // one small number per sentence
+      function nextLine(first) {
+        // every sentence used up: start over instead of looping forever
+        if (used.size >= TOTAL) {
+          used.clear();
+          mem.seen = [];
+        }
+        let ids, id;
+        do {
+          ids = PARTS.map((list, i) => {
             if (!mem.bags[i].length)
               mem.bags[i] = [...list.keys()].sort(() => Math.random() - 0.5);
-            return list[mem.bags[i].pop()];
-          }).join(" ");
-        while (mem.seen.includes(line));
-        mem.seen.push(line);
+            return mem.bags[i].pop();
+          });
+          id = ids.reduce((n, k, i) => n * PARTS[i].length + k, 0);
+        } while (used.has(id));
+        used.add(id);
+        mem.seen.push(id);
         try {
-          localStorage.setItem("td-lines", JSON.stringify(mem));
+          localStorage.setItem("td-lines-v2", JSON.stringify(mem));
         } catch (e) {}
-        return line;
-      }
-      const NAMES = [
-        "Arjun_07",
-        "Meera",
-        "Sam K",
-        "riya.s",
-        "Karthik",
-        "Leo99",
-        "Nila",
-        "maxtype",
-        "Priya_R",
-        "dev_anand",
-        "Ananya",
-        "Vikram_V",
-        "zoe.t",
-        "Rahul K",
-        "Divya",
-        "Ethan_x",
-        "Sneha",
-        "kavin07",
-        "Mia R",
-        "Surya",
-        "Noah.j",
-        "Lakshmi",
-        "Rohit_9",
-        "Ava",
-        "Harini",
-        "omar_f",
-        "Pooja S",
-        "Lucas",
-        "Yazhini",
-        "Aditya.m",
-        "Emma_w",
-        "Gokul",
-        "Isha",
-        "ryan22",
-        "Deepak",
-        "Sofia",
-        "Nithya",
-        "Kabir_k",
-        "Liam",
-        "Swetha",
-      ];
-      function nextName() {
-        // no name comes back until all of them have been used
-        let bag = [],
-          last = "";
-        try {
-          const d = JSON.parse(localStorage.getItem("td-names"));
-          bag = d.bag;
-          last = d.last;
-        } catch (e) {
-          bag = mem.names || [];
-          last = mem.lastName;
-        }
-        if (!bag.length)
-          bag = NAMES.filter((x) => x !== last).sort(() => Math.random() - 0.5);
-        last = mem.lastName = bag.pop();
-        mem.names = bag;
-        try {
-          localStorage.setItem("td-names", JSON.stringify({ bag, last }));
-        } catch (e) {}
-        return last;
+        const [who, did, where] = ids.map((k, i) => PARTS[i][k]);
+        const line = `${who} ${did} ${where}`;
+        // the first sentence of a match stays lowercase at the start
+        return first ? line : line[0].toUpperCase() + line.slice(1);
       }
       const LIMIT = 25; // lead in letters needed to win
       let peer,
@@ -859,9 +809,9 @@
         timers.push(
           setInterval(
             () => {
-              rivalName = nextName();
+              rivalName = "Opponent";
               wpmBot = pickSpeed(); // hidden levels
-              show(`<h1>${rivalName} joined</h1><p>Get ready</p>`);
+              show(`<h1>Opponent connected</h1><p>Get ready</p>`);
               timers.push(setTimeout(() => ad(countdown), 2000)); // keep the joined message on screen
             },
             1500 + Math.random() * 2000,
@@ -1085,7 +1035,7 @@
           me: 0,
           them: 0,
           done: 0,
-          line: nextLine(),
+          line: nextLine(true),
           start: Date.now(),
           next: Date.now() + 700 + Math.random() * 600,
         }); // opponent reaction time
@@ -1109,7 +1059,7 @@
             toEnd();
             setTimeout(toEnd);
           }
-          let v = input.value.toLowerCase().replace(/^\s+/, ""); // ignore a space before the new sentence
+          let v = input.value.replace(/^\s+/, ""); // ignore a space before the new sentence
           let ok = 0;
           while (ok < v.length && v[ok] === g.line[ok]) ok++;
           if (v.length > ok + 1) input.value = v = v.slice(0, ok + 1); // one wrong letter locks typing until backspace
