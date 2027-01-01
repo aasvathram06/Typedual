@@ -31,7 +31,7 @@ button.link{background:none;box-shadow:none;color:var(--m)}
 #rope s{position:absolute;top:0;bottom:0;border-left:3px dashed var(--c)}
 #rope .key{position:absolute;top:32px;width:52px;font-size:22px;transform:translateX(-50%);transition:left .15s}
 #text{background:var(--k);border-radius:14px;padding:28px 16px;width:100%;font:700 clamp(19px,3.4vw,30px)/1.8 monospace;cursor:text}
-#text em{color:#7fcf9a;font-style:normal}#text u{background:var(--r);color:var(--bg)}
+#text em{color:#7fcf9a;font-style:normal}#text u{background:var(--r);color:var(--bg);text-decoration:none}#text u:empty{display:none}#text b:empty{display:none}#text b{font-weight:inherit;box-shadow:0 4px 0 var(--c)}
 #in{position:fixed;opacity:0;top:50%;left:0;width:1px;height:1px;font-size:16px}
 input.code{width:min(100%,330px);background:var(--k);border:3px solid var(--e);border-radius:12px;color:var(--c);font:700 34px monospace;letter-spacing:14px;text-align:center;text-transform:uppercase;padding:12px 0}
 #ad{position:fixed;inset:0;background:#000e;display:none;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:20px;z-index:5}
@@ -113,7 +113,15 @@ function nextLine(){ // a sentence a player has seen is never given again
   try{localStorage.setItem("td-lines",JSON.stringify(mem))}catch(e){}
   return line;
 }
-const NAMES = ["Arjun_07","Meera","Sam K","riya.s","Karthik","Leo99","Nila","maxtype","Priya_R","dev_anand"];
+const NAMES = ["Arjun_07","Meera","Sam K","riya.s","Karthik","Leo99","Nila","maxtype","Priya_R","dev_anand","Ananya","Vikram_V","zoe.t","Rahul K","Divya","Ethan_x","Sneha","kavin07","Mia R","Surya","Noah.j","Lakshmi","Rohit_9","Ava","Harini","omar_f","Pooja S","Lucas","Yazhini","Aditya.m","Emma_w","Gokul","Isha","ryan22","Deepak","Sofia","Nithya","Kabir_k","Liam","Swetha"];
+function nextName(){ // no name comes back until all of them have been used
+  let bag=[], last="";
+  try{const d=JSON.parse(localStorage.getItem("td-names")); bag=d.bag; last=d.last}catch(e){bag=mem.names||[]; last=mem.lastName}
+  if(!bag.length) bag=NAMES.filter(x=>x!==last).sort(()=>Math.random()-.5);
+  last=mem.lastName=bag.pop(); mem.names=bag;
+  try{localStorage.setItem("td-names",JSON.stringify({bag,last}))}catch(e){}
+  return last;
+}
 const LIMIT = 25; // lead in letters needed to win
 let peer, conn, host, game, timers = [], myAd, friendAd, rivalName, wpmBot;
 
@@ -189,7 +197,7 @@ function find(){
   leave();
   show(`<h1>Finding a player…</h1><button class="link quiet" id="b">Cancel</button>`); btn("b",home);
   timers.push(setInterval(()=>{
-    rivalName=pick(NAMES); wpmBot=pickSpeed(); // hidden levels
+    rivalName=nextName(); wpmBot=pickSpeed(); // hidden levels
     show(`<h1>${rivalName} joined</h1><p>Get ready</p>`);
     timers.push(setTimeout(()=>ad(countdown),2000)); // keep the joined message on screen
   },1500+Math.random()*2000));
@@ -296,8 +304,9 @@ function play(){
   const g=game={me:0,them:0,done:0,line:nextLine(),start:Date.now(),next:Date.now()+700+Math.random()*600}; // opponent reaction time
   const input=$("#in");
   const draw=(ok=0,len=0)=>{
-    const bad=len>ok?1:0;
-    $("#text").innerHTML=`<em>${g.line.slice(0,ok)}</em>${bad?`<u>${g.line[ok]||" "}</u>`:""}${g.line.slice(ok+bad)}`;
+    const s=g.line;
+    // red = every letter to backspace; underline = where you are now
+    $("#text").innerHTML=`<em>${s.slice(0,ok)}</em><u>${s.slice(ok,len)}</u><b>${s[len]||""}</b>${s.slice(len+1)}`;
   };
   draw();
   const toEnd=()=>{ const n=input.value.length; if(input.selectionStart!==n||input.selectionEnd!==n) input.setSelectionRange(n,n); };
@@ -305,8 +314,9 @@ function play(){
   if(touch) input.onfocus=input.onclick=input.onkeyup=toEnd;
   input.oninput=()=>{
     if(touch){ toEnd(); setTimeout(toEnd); }
-    const v=input.value.toLowerCase().replace(/^\s+/,""); // ignore a space before the new sentence
+    let v=input.value.toLowerCase().replace(/^\s+/,""); // ignore a space before the new sentence
     let ok=0; while(ok<v.length&&v[ok]===g.line[ok]) ok++;
+    if(v.length>ok+1) input.value=v=v.slice(0,ok+1); // one wrong letter locks typing until backspace
     g.me=g.done+ok;
     if(ok===g.line.length){g.done=g.me; g.line=nextLine(); input.value=""; draw();}
     else draw(ok,v.length);
@@ -409,7 +419,7 @@ document.addEventListener("pointerdown",e=>{ if(e.target.closest(BOX)) setTimeou
 document.addEventListener("input",e=>{ // only mistakes and finished sentences make a sound
   if(e.target.id!=="in"||!e.inputType||!e.inputType.startsWith("insert")) return;
   if(!e.target.value) sfx("line");
-  else if($("#text u")) sfx("wrong");
+  else if($("#text u:not(:empty)")) sfx("wrong");
 });
 unlock(); // plays at once if the browser allows it, otherwise on the first click or key
 
